@@ -1,3 +1,4 @@
+import sys
 import logging
 import re
 from abc import ABC, abstractmethod
@@ -72,6 +73,14 @@ def _parse_int(value: bytes, raw: bytes) -> int:
         return int(value)
     except ValueError:
         raise InvalidResponse(f"Protocol Error: {raw!r}") from None
+
+
+def _parse_length(value: bytes, raw: bytes) -> int:
+    """Parse a non-negative RESP length/count field within index bounds."""
+    length = _parse_int(value, raw)
+    if length < 0 or length > sys.maxsize - 2:
+        raise InvalidResponse(f"Protocol Error: {raw!r}")
+    return length
 
 
 def _parse_float(value: bytes, raw: bytes) -> float:

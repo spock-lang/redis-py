@@ -3,7 +3,7 @@ from typing import Any, Union
 from ..exceptions import ConnectionError, InvalidResponse, ResponseError
 from ..typing import EncodableT
 from ..utils import SENTINEL
-from .base import _AsyncRESPBase, _parse_int, _RESPBase
+from .base import _AsyncRESPBase, _parse_int, _parse_length, _RESPBase
 from .socket import SERVER_CLOSED_CONNECTION_ERROR
 
 
@@ -58,14 +58,14 @@ class _RESP2Parser(_RESPBase):
         elif byte == b"$" and response == b"-1":
             return None
         elif byte == b"$":
-            response = self._buffer.read(_parse_int(response, raw), timeout=timeout)
+            response = self._buffer.read(_parse_length(response, raw), timeout=timeout)
         # multi-bulk response
         elif byte == b"*" and response == b"-1":
             return None
         elif byte == b"*":
             response = [
                 self._read_response(disable_decoding=disable_decoding, timeout=timeout)
-                for i in range(_parse_int(response, raw))
+                for i in range(_parse_length(response, raw))
             ]
         else:
             raise InvalidResponse(f"Protocol Error: {raw!r}")
@@ -122,14 +122,14 @@ class _AsyncRESP2Parser(_AsyncRESPBase):
         elif byte == b"$" and response == b"-1":
             return None
         elif byte == b"$":
-            response = await self._read(_parse_int(response, raw))
+            response = await self._read(_parse_length(response, raw))
         # multi-bulk response
         elif byte == b"*" and response == b"-1":
             return None
         elif byte == b"*":
             response = [
                 (await self._read_response(disable_decoding))
-                for _ in range(_parse_int(response, raw))  # noqa
+                for _ in range(_parse_length(response, raw))  # noqa
             ]
         else:
             raise InvalidResponse(f"Protocol Error: {raw!r}")

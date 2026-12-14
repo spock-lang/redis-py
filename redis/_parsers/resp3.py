@@ -10,6 +10,7 @@ from .base import (
     _AsyncRESPBase,
     _parse_float,
     _parse_int,
+    _parse_length,
     _RESPBase,
 )
 from .socket import SERVER_CLOSED_CONNECTION_ERROR
@@ -75,7 +76,7 @@ class _RESP3Parser(_RESPBase, PushNotificationsParser):
             if byte in (b"-", b"!"):
                 if byte == b"!":
                     response = self._buffer.read(
-                        _parse_int(response, raw), timeout=timeout
+                        _parse_length(response, raw), timeout=timeout
                     )
                 response = response.decode("utf-8", errors="replace")
                 error = self.parse_error(response)
@@ -104,20 +105,24 @@ class _RESP3Parser(_RESPBase, PushNotificationsParser):
             elif byte == b"#":
                 return response == b"t"
             # bulk response
+            elif byte == b"$" and response == b"-1":
+                return None
             elif byte == b"$":
-                response = self._buffer.read(_parse_int(response, raw), timeout=timeout)
+                response = self._buffer.read(_parse_length(response, raw), timeout=timeout)
             # verbatim string response
             elif byte == b"=":
                 response = self._buffer.read(
-                    _parse_int(response, raw), timeout=timeout
+                    _parse_length(response, raw), timeout=timeout
                 )[4:]
             # array response
+            elif byte == b"*" and response == b"-1":
+                return None
             elif byte == b"*":
                 response = [
                     self._read_response(
                         disable_decoding=disable_decoding, timeout=timeout
                     )
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
             # set response
             elif byte == b"~":
@@ -127,7 +132,7 @@ class _RESP3Parser(_RESPBase, PushNotificationsParser):
                     self._read_response(
                         disable_decoding=disable_decoding, timeout=timeout
                     )
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
             # map response
             elif byte == b"%":
@@ -135,7 +140,7 @@ class _RESP3Parser(_RESPBase, PushNotificationsParser):
                 # Evaluation order of key:val expression in dict comprehension only
                 # became defined to be left-right in version 3.8
                 resp_dict = {}
-                for _ in range(_parse_int(response, raw)):
+                for _ in range(_parse_length(response, raw)):
                     key = self._read_response(
                         disable_decoding=disable_decoding, timeout=timeout
                     )
@@ -153,7 +158,7 @@ class _RESP3Parser(_RESPBase, PushNotificationsParser):
                         push_request=push_request,
                         timeout=timeout,
                     )
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
                 response = self.handle_push_response(response)
 
@@ -222,7 +227,7 @@ class _AsyncRESP3Parser(_AsyncRESPBase, AsyncPushNotificationsParser):
             # server returned an error
             if byte in (b"-", b"!"):
                 if byte == b"!":
-                    response = await self._read(_parse_int(response, raw))
+                    response = await self._read(_parse_length(response, raw))
                 response = response.decode("utf-8", errors="replace")
                 error = self.parse_error(response)
                 # if the error is a ConnectionError, raise immediately so the user
@@ -251,16 +256,20 @@ class _AsyncRESP3Parser(_AsyncRESPBase, AsyncPushNotificationsParser):
             elif byte == b"#":
                 return response == b"t"
             # bulk response
+            elif byte == b"$" and response == b"-1":
+                return None
             elif byte == b"$":
-                response = await self._read(_parse_int(response, raw))
+                response = await self._read(_parse_length(response, raw))
             # verbatim string response
             elif byte == b"=":
-                response = (await self._read(_parse_int(response, raw)))[4:]
+                response = (await self._read(_parse_length(response, raw)))[4:]
             # array response
+            elif byte == b"*" and response == b"-1":
+                return None
             elif byte == b"*":
                 response = [
                     (await self._read_response(disable_decoding=disable_decoding))
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
             # set response
             elif byte == b"~":
@@ -268,7 +277,7 @@ class _AsyncRESP3Parser(_AsyncRESPBase, AsyncPushNotificationsParser):
                 # so we always convert to a list, to have predictable return types
                 response = [
                     (await self._read_response(disable_decoding=disable_decoding))
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
             # map response
             elif byte == b"%":
@@ -276,7 +285,7 @@ class _AsyncRESP3Parser(_AsyncRESPBase, AsyncPushNotificationsParser):
                 # Evaluation order of key:val expression in dict comprehension only
                 # became defined to be left-right in version 3.8
                 resp_dict = {}
-                for _ in range(_parse_int(response, raw)):
+                for _ in range(_parse_length(response, raw)):
                     key = await self._read_response(disable_decoding=disable_decoding)
                     resp_dict[key] = await self._read_response(
                         disable_decoding=disable_decoding, push_request=push_request
@@ -290,7 +299,7 @@ class _AsyncRESP3Parser(_AsyncRESPBase, AsyncPushNotificationsParser):
                             disable_decoding=disable_decoding, push_request=push_request
                         )
                     )
-                    for _ in range(_parse_int(response, raw))
+                    for _ in range(_parse_length(response, raw))
                 ]
                 response = await self.handle_push_response(response)
                 if push_request:

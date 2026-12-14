@@ -657,12 +657,17 @@ class _AsyncRESPBase(AsyncBaseParser):
         found = self._buffer.find(b"\r\n", self._pos)
         if found >= 0:
             result = self._buffer[self._pos : found]
-        else:
-            tail = self._buffer[self._pos :]
+            self._pos = found + 2
+            return result
+        chunks = [self._buffer[self._pos :]]
+        while True:
             data = await self._stream.readline()
-            if not data.endswith(b"\r\n"):
+            if not data:
                 raise ConnectionError(SERVER_CLOSED_CONNECTION_ERROR)
-            result = (tail + data)[:-2]
             self._chunks.append(data)
-        self._pos += len(result) + 2
-        return result
+            chunks.append(data)
+            joined = b"".join(chunks)
+            if joined.endswith(b"\r\n"):
+                result = joined[:-2]
+                self._pos += len(result) + 2
+                return result
